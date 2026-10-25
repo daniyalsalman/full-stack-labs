@@ -21,14 +21,15 @@
 <main class="container py-5" style="max-width:480px">
   <h1 class="fs-3 fw-bold text-center mb-4">Log In</h1>
 
-  <form class="card p-4">
+  <p id="api-message" role="status"></p>
+  <form id="login-form" class="card p-4">
     <div class="mb-3">
       <label class="form-label">Email Address</label>
-      <input type="email" class="form-control" placeholder="jane@example.com" required>
+      <input type="email" name="email" class="form-control" placeholder="jane@example.com" required>
     </div>
     <div class="mb-3">
       <label class="form-label">Password</label>
-      <input type="password" class="form-control" placeholder="Enter password" required>
+      <input type="password" name="password" class="form-control" placeholder="Enter password" required>
     </div>
     <button type="submit" class="btn btn-dark w-100">Log In</button>
     <p class="text-center small mt-3 mb-0">Don't have an account? <a href="signup.html">Sign up</a></p>
@@ -39,5 +40,6 @@
   &copy; 2026 ShopEase. All rights reserved.
 </footer>
 
+<script src="app.js"></script>
 </body>
 </html>
