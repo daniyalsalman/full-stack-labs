@@ -1,5 +1,6 @@
 import { Controller, Post, Body, HttpCode, HttpStatus } from '@nestjs/common';
 import { CheckoutService } from './checkout.service';
+import { CheckoutDto } from './dto/checkout.dto';
 
 @Controller('checkout')
 export class CheckoutController {
@@ -7,7 +8,7 @@ export class CheckoutController {
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
-  placeOrder(@Body() body: { name: string; address: string; city: string; postalCode: string }) {
-    return this.checkoutService.placeOrder(body);
+  placeOrder(@Body() checkoutDto: CheckoutDto) {
+    return this.checkoutService.placeOrder(checkoutDto);
   }
 }

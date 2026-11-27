@@ -2,6 +2,7 @@ import { Injectable, BadRequestException } from '@nestjs/common';
 import * as crypto from 'crypto';
 import { StoreService } from '../store/store.service';
 import { ProductsService } from '../products/products.service';
+import { CheckoutDto } from './dto/checkout.dto';
 
 @Injectable()
 export class CheckoutService {
@@ -10,7 +11,7 @@ export class CheckoutService {
     private readonly productsService: ProductsService,
   ) {}
 
-  placeOrder(body: { name: string; address: string; city: string; postalCode: string }): { message: string; orderId: string } {
+  placeOrder(body: CheckoutDto): { message: string; orderId: string } {
     const { name, address, city, postalCode } = body;
 
     if (!name || !address || !city || !postalCode) {

@@ -1,12 +1,14 @@
 import { Injectable, ConflictException, UnauthorizedException, BadRequestException } from '@nestjs/common';
 import * as crypto from 'crypto';
 import { StoreService } from '../store/store.service';
+import { SignupDto } from './dto/signup.dto';
+import { LoginDto } from './dto/login.dto';
 
 @Injectable()
 export class AuthService {
   constructor(private readonly store: StoreService) {}
 
-  signup(body: { name: string; email: string; password: string }): { message: string } {
+  signup(body: SignupDto): { message: string } {
     const { name, email, password } = body;
     if (!name || !email || !password || password.length < 8) {
       throw new BadRequestException('Name, email, and a password of at least 8 characters are required');
@@ -32,7 +34,7 @@ export class AuthService {
     return { message: 'Account created' };
   }
 
-  login(body: { email: string; password: string }): { message: string; name: string } {
+  login(body: LoginDto): { message: string; name: string } {
     const { email, password } = body;
     const store = this.store.read();
     const normalizedEmail = String(email || '').trim().toLowerCase();

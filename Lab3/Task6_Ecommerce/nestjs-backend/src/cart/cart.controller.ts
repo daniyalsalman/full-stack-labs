@@ -8,6 +8,8 @@ import {
   Param,
 } from '@nestjs/common';
 import { CartService } from './cart.service';
+import { AddCartItemDto } from './dto/add-cart-item.dto';
+import { UpdateCartItemDto } from './dto/update-cart-item.dto';
 
 @Controller('cart')
 export class CartController {
@@ -19,13 +21,16 @@ export class CartController {
   }
 
   @Post()
-  addItem(@Body() body: { productId: string }) {
-    return this.cartService.addItem(body.productId);
+  addItem(@Body() addCartItemDto: AddCartItemDto) {
+    return this.cartService.addItem(addCartItemDto.productId);
   }
 
   @Patch()
-  updateItem(@Body() body: { productId: string; quantity: number }) {
-    return this.cartService.updateItem(body.productId, body.quantity);
+  updateItem(@Body() updateCartItemDto: UpdateCartItemDto) {
+    return this.cartService.updateItem(
+      updateCartItemDto.productId,
+      updateCartItemDto.quantity,
+    );
   }
 
   @Delete(':productId')
