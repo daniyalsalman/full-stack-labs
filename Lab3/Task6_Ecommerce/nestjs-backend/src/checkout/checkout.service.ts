@@ -1,54 +1,70 @@
 import { Injectable, BadRequestException } from '@nestjs/common';
-import * as crypto from 'crypto';
-import { StoreService } from '../store/store.service';
-import { ProductsService } from '../products/products.service';
+import { PrismaService } from '../prisma/prisma.service';
 import { CheckoutDto } from './dto/checkout.dto';
+
+const CART_ID = 'default';
 
 @Injectable()
 export class CheckoutService {
-  constructor(
-    private readonly store: StoreService,
-    private readonly productsService: ProductsService,
-  ) {}
+  constructor(private readonly prisma: PrismaService) {}
 
-  placeOrder(body: CheckoutDto): { message: string; orderId: string } {
+  async placeOrder(body: CheckoutDto): Promise<{ message: string; orderId: string }> {
     const { name, address, city, postalCode } = body;
 
     if (!name || !address || !city || !postalCode) {
       throw new BadRequestException('Complete all shipping details');
     }
 
-    const store = this.store.read();
-    const cart = store.carts.default || [];
+    const cart = await this.prisma.cart.findUnique({
+      where: { id: CART_ID },
+      include: { items: { include: { product: true } } },
+    });
+    const cartItems = cart?.items || [];
 
-    if (!cart.length) {
+    if (!cartItems.length) {
       throw new BadRequestException('Your cart is empty');
     }
 
-    const allProducts = this.productsService.findAll();
-    const items = cart.map((item) => {
-      const product = allProducts.find((p) => p.id === item.productId);
-      return { ...product, quantity: item.quantity };
-    });
+    const lines = cartItems.map((item) => ({
+      productId: item.productId,
+      name: item.product.name,
+      price: Number(item.product.price),
+      quantity: item.quantity,
+    }));
 
-    const subtotal = items.reduce(
-      (sum, item) => sum + item.price * item.quantity,
-      0,
+    const subtotal = Number(
+      lines.reduce((sum, item) => sum + item.price * item.quantity, 0).toFixed(2),
     );
+    const shippingCost = 5;
+    const total = Number((subtotal + shippingCost).toFixed(2));
 
-    const order = {
-      id: crypto.randomUUID(),
-      createdAt: new Date().toISOString(),
-      shipping: { name, address, city, postalCode },
-      items,
-      subtotal: Number(subtotal.toFixed(2)),
-      shippingCost: 5,
-      total: Number((subtotal + 5).toFixed(2)),
-    };
+    const order = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.order.create({
+        data: {
+          name,
+          address,
+          city,
+          postalCode,
+          subtotal,
+          shippingCost,
+          total,
+          items: {
+            create: lines.map((line) => ({
+              productId: line.productId,
+              name: line.name,
+              price: line.price,
+              quantity: line.quantity,
+            })),
+          },
+        },
+      });
 
-    store.orders.push(order);
-    store.carts.default = [];
-    this.store.write(store);
+      await tx.cartItem.deleteMany({
+        where: { cartId: CART_ID },
+      });
+
+      return created;
+    });
 
     return { message: 'Order placed', orderId: order.id };
   }

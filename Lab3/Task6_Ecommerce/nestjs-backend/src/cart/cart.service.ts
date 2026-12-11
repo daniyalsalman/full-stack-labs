@@ -1,64 +1,91 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
-import { StoreService, CartItem } from '../store/store.service';
-import { ProductsService } from '../products/products.service';
+import { PrismaService } from '../prisma/prisma.service';
+
+const CART_ID = 'default';
+
+export interface CartItem {
+  productId: string;
+  quantity: number;
+}
 
 @Injectable()
 export class CartService {
-  constructor(
-    private readonly store: StoreService,
-    private readonly productsService: ProductsService,
-  ) {}
+  constructor(private readonly prisma: PrismaService) {}
 
-  getCart(): CartItem[] {
-    const store = this.store.read();
-    return store.carts.default || [];
+  private async ensureCart() {
+    await this.prisma.cart.upsert({
+      where: { id: CART_ID },
+      update: {},
+      create: { id: CART_ID },
+    });
   }
 
-  addItem(productId: string): CartItem[] {
-    const product = this.productsService.findById(productId);
+  private async items(): Promise<CartItem[]> {
+    const cart = await this.prisma.cart.findUnique({
+      where: { id: CART_ID },
+      include: { items: { orderBy: { productId: 'asc' } } },
+    });
+    return (cart?.items || []).map((item) => ({
+      productId: item.productId,
+      quantity: item.quantity,
+    }));
+  }
+
+  async getCart(): Promise<CartItem[]> {
+    return this.items();
+  }
+
+  async addItem(productId: string): Promise<CartItem[]> {
+    const product = await this.prisma.product.findUnique({ where: { id: productId } });
     if (!product) {
       throw new NotFoundException('Product not found');
     }
 
-    const store = this.store.read();
-    const cart = store.carts.default || [];
-    const existing = cart.find((item) => item.productId === productId);
+    await this.ensureCart();
+
+    const existing = await this.prisma.cartItem.findUnique({
+      where: { cartId_productId: { cartId: CART_ID, productId } },
+    });
 
     if (existing) {
-      existing.quantity += 1;
+      await this.prisma.cartItem.update({
+        where: { id: existing.id },
+        data: { quantity: existing.quantity + 1 },
+      });
     } else {
-      cart.push({ productId, quantity: 1 });
+      await this.prisma.cartItem.create({
+        data: { cartId: CART_ID, productId, quantity: 1 },
+      });
     }
 
-    store.carts.default = cart;
-    this.store.write(store);
-    return cart;
+    return this.items();
   }
 
-  updateItem(productId: string, quantity: number): CartItem[] {
+  async updateItem(productId: string, quantity: number): Promise<CartItem[]> {
     if (!Number.isInteger(quantity) || quantity < 1) {
       throw new BadRequestException('Quantity must be a positive integer');
     }
 
-    const store = this.store.read();
-    const cart = store.carts.default || [];
-    const item = cart.find((entry) => entry.productId === productId);
+    const item = await this.prisma.cartItem.findUnique({
+      where: { cartId_productId: { cartId: CART_ID, productId } },
+    });
 
     if (!item) {
       throw new NotFoundException('Cart item not found');
     }
 
-    item.quantity = quantity;
-    this.store.write(store);
-    return store.carts.default;
+    await this.prisma.cartItem.update({
+      where: { id: item.id },
+      data: { quantity },
+    });
+
+    return this.items();
   }
 
-  removeItem(productId: string): CartItem[] {
-    const store = this.store.read();
-    store.carts.default = (store.carts.default || []).filter(
-      (item) => item.productId !== productId,
-    );
-    this.store.write(store);
-    return store.carts.default;
+  async removeItem(productId: string): Promise<CartItem[]> {
+    await this.prisma.cartItem.deleteMany({
+      where: { cartId: CART_ID, productId },
+    });
+    return this.items();
   }
 }
