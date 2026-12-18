@@ -1,3 +1,4 @@
+import axios, { type AxiosInstance } from 'axios';
 import type {
   CartItem,
   CheckoutPayload,
@@ -75,95 +76,57 @@ function fallbackMessageForStatus(status: number): string {
   }
 }
 
-async function readJsonBody(response: Response): Promise<unknown> {
-  const contentType = response.headers.get('content-type') ?? '';
-  if (!contentType.includes('application/json')) {
-    return null;
+const http: AxiosInstance = axios.create({
+  baseURL: API_BASE_URL,
+  timeout: DEFAULT_TIMEOUT_MS,
+  headers: { Accept: 'application/json' },
+});
+
+function toApiError(error: unknown): unknown {
+  if (error instanceof ApiError) {
+    return error;
   }
-  const text = await response.text();
-  if (!text) {
-    return null;
+  if (axios.isCancel(error)) {
+    return error;
   }
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return null;
-  }
-}
-
-async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = 'GET', body, signal } = options;
-  const controller = new AbortController();
-  let timedOut = false;
-
-  if (signal?.aborted) {
-    controller.abort();
-  }
-
-  const handleExternalAbort = () => controller.abort();
-  signal?.addEventListener('abort', handleExternalAbort, { once: true });
-
-  const timeoutId = window.setTimeout(() => {
-    timedOut = true;
-    controller.abort();
-  }, DEFAULT_TIMEOUT_MS);
-
-  const headers: Record<string, string> = { Accept: 'application/json' };
-  if (body !== undefined) {
-    headers['Content-Type'] = 'application/json';
-  }
-
-  try {
-    const response = await fetch(`${API_BASE_URL}${path}`, {
-      method,
-      headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal: controller.signal,
-    });
-
-    const responseBody = await readJsonBody(response);
-
-    if (!response.ok) {
-      const parsed = parseErrorBody(responseBody);
-      throw new ApiError(
-        parsed.message || fallbackMessageForStatus(response.status),
-        response.status,
+  if (axios.isAxiosError(error)) {
+    if (error.response) {
+      const { status, data } = error.response;
+      const parsed = parseErrorBody(data);
+      return new ApiError(
+        parsed.message || fallbackMessageForStatus(status),
+        status,
         parsed.details,
       );
     }
-
-    if (responseBody === null) {
-      throw new ApiError(
-        'The server returned an unexpected response. Please try again.',
-        response.status,
-      );
+    if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') {
+      return new ApiError('The server took too long to respond. Please try again.', 0);
     }
-
-    return responseBody as T;
-  } catch (error) {
-    if (error instanceof ApiError) {
-      throw error;
-    }
-    if (timedOut) {
-      throw new ApiError('The server took too long to respond. Please try again.', 0);
-    }
-    if (error instanceof DOMException && error.name === 'AbortError') {
-      if (signal?.aborted) {
-        throw error;
-      }
-      throw new ApiError('The request was cancelled. Please try again.', 0);
-    }
-    if (error instanceof TypeError) {
-      throw new ApiError(
-        'Cannot reach the store server. Make sure the backend is running and try again.',
-        0,
-      );
-    }
-    throw error;
-  } finally {
-    window.clearTimeout(timeoutId);
-    signal?.removeEventListener('abort', handleExternalAbort);
+    return new ApiError(
+      'Cannot reach the store server. Make sure the backend is running and try again.',
+      0,
+    );
   }
+  return error;
+}
+
+http.interceptors.response.use(
+  (response) => {
+    const contentType = String(response.headers['content-type'] ?? '');
+    if (!contentType.includes('application/json') || response.data === '' || response.data == null) {
+      return Promise.reject(
+        new ApiError('The server returned an unexpected response. Please try again.', response.status),
+      );
+    }
+    return response;
+  },
+  (error: unknown) => Promise.reject(toApiError(error)),
+);
+
+async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const { method = 'GET', body, signal } = options;
+  const response = await http.request<T>({ url: path, method, data: body, signal });
+  return response.data;
 }
 
 export const api = {

@@ -5,7 +5,7 @@ export function getErrorMessage(error: unknown): string {
     return error.message;
   }
   if (error instanceof Error) {
-    if (error.name === 'AbortError') {
+    if (error.name === 'AbortError' || error.name === 'CanceledError') {
       return 'The request was cancelled.';
     }
     return error.message;
