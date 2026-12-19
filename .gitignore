@@ -1,0 +1,7 @@
+node_modules/
+dist/
+dist-ssr/
+dist-seed/
+.env
+.env.local
+*.tsbuildinfo

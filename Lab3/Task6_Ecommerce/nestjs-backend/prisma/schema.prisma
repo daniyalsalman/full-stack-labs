@@ -54,7 +54,7 @@ model Order {
 
 model OrderItem {
   id        String  @id @default(uuid()) @db.Uuid
-  orderId   String
+  orderId   String  @db.Uuid
   productId String
   name      String
   price     Decimal @db.Decimal(10, 2)

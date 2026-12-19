@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: shopease
+    runtime: image
+    plan: free
+    image:
+      url: ghcr.io/daniyalsalman/shopease:latest
+    autoDeploy: false   # CI triggers deploy via hook after pushing image
+    envVars:
+      - key: DATABASE_URL
+        sync: false     # paste Neon / Render Postgres URL in dashboard
